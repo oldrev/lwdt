@@ -111,8 +111,8 @@ const zh = {
     photoCredit: "摄影：ThisIsEngineering / Pexels ↗",
     stats: [
       { v: "4", k: "内置 BSP 板定义" },
-      { v: "5", k: "内置 drvfx 驱动" },
-      { v: "13", k: "编译期设备树宏" },
+      { v: "9", k: "内置 drvfx 驱动及后端" },
+      { v: "30", k: "公开 LWDT 设备树宏" },
       { v: "0", k: "运行时解析开销" },
     ],
     pillarsTitle: "核心架构与设计特点",
@@ -414,8 +414,8 @@ const en: Dict = {
     photoCredit: "Photo: ThisIsEngineering / Pexels ↗",
     stats: [
       { v: "4", k: "Built-in BSP Boards" },
-      { v: "5", k: "Core drvfx Drivers" },
-      { v: "13", k: "Compile-Time DT Macros" },
+      { v: "9", k: "Built-in drvfx Drivers and Backends" },
+      { v: "30", k: "Public LWDT Devicetree Macros" },
       { v: "0", k: "Runtime Parsing Cost" },
     ],
     pillarsTitle: "Core Architecture & Design",
