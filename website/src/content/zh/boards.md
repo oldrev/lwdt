@@ -29,17 +29,17 @@ set(LWDT_BOARD_IDF_TARGET esp32c3)
 
 ## Overlay 合并顺序
 
-在选定基础 `board.lwdt` 后，以下文件以 Jsonnet `+` 语义按顺序合并：
+在选定基础 `board.lwdt` 后，以下文件递归合并对象并替换其他值按顺序合并：
 
 1. `boards/<vendor>/<model>/.lwdt.overlay`
 2. 项目根目录 `.lwdt.overlay`
 3. `LWDT_OVERLAYS` 或 `-DLWDT_OVERLAYS=<path1>;<path2>` 显式文件列表
 
-```jsonnet
+```json5
 // .lwdt.overlay
 {
-  soc+: {
-    i2c0+: {
+  soc: {
+    i2c0: {
       clock_frequency: 1000000,
     },
   },

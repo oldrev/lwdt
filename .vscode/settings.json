@@ -1,0 +1,12 @@
+{
+    "files.associations": {
+        "*.lwdt": "json5",
+        "*.lwdt.overlay": "json5"
+    },
+    "[json5]": {
+        "editor.detectIndentation": false,
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4
+    },
+    "cmake.sourceDirectory": "${workspaceFolder}/example"
+}

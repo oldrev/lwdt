@@ -57,7 +57,7 @@ project:
    ```markdown
    ---
    id: devicetree
-   title: Jsonnet Device Tree Format
+   title: JSON5 Device Tree Format
    sidebar_position: 4
    ---
    ```

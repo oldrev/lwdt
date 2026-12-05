@@ -4,6 +4,7 @@ menu "LWDT Configuration"
         rsource "./drivers/i2c/Kconfig"
         rsource "./drivers/spi/Kconfig"
         rsource "./drivers/rtc/Kconfig"
+        rsource "./drivers/display/Kconfig"
     endmenu
 
 endmenu

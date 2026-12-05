@@ -121,7 +121,7 @@ const zh = {
       {
         tag: "BUILD-TIME GENERATION",
         title: "构建期编译 · 零运行开销",
-        desc: "使用 Python 与 Jsonnet 在 CMake 构建阶段将 board.lwdt 编译为纯 C 宏头文件。运行期无需解析器与动态内存分配。",
+        desc: "使用 Python 与 JSON5 在 CMake 构建阶段将 board.lwdt 编译为纯 C 宏头文件。运行期无需解析器与动态内存分配。",
         linkId: "devicetree",
       },
       {
@@ -189,7 +189,7 @@ static const char* board_name(void) {
     docsCards: [
       { id: "overview", title: "起步与概念", desc: "项目背景、核心术语说明与基本工作流。" },
       { id: "quickstart", title: "快速开始", desc: "搭建环境、构建示例与接入已有工程。" },
-      { id: "devicetree", title: "设备树规范", desc: "Jsonnet 语法、节点声明与属性类型。" },
+      { id: "devicetree", title: "设备树规范", desc: "JSON5 语法、节点声明与属性类型。" },
       { id: "boards", title: "板级解析与 Overlay", desc: "目录命名约定、多级覆盖与 CMake 选项。" },
       { id: "drvfx", title: "drvfx 驱动模型", desc: "静态设备宏、初始化级别与依赖声明。" },
       { id: "api-macros", title: "API 参考手册", desc: "完整宏函数定义与运行期设备访问接口。" },
@@ -208,7 +208,7 @@ static const char* board_name(void) {
       {
         title: "设备树与板级配置",
         items: [
-          { id: "devicetree", label: "Jsonnet 设备树格式" },
+          { id: "devicetree", label: "JSON5 设备树格式" },
           { id: "boards", label: "板级解析与 Overlay" },
         ],
       },
@@ -242,15 +242,15 @@ static const char* board_name(void) {
     step2: "② 叠加 overlay（模拟工程或定制硬件修改）",
     ovBoard: "板级 .lwdt.overlay",
     ovProj: "工程级 .lwdt.overlay",
-    leftFile: "board.lwdt — Jsonnet 源文件",
-    leftCap: "覆盖层按列表顺序、通过 Jsonnet 的 + 运算符在基座定义之后应用。",
+    leftFile: "board.lwdt — JSON5 源文件",
+    leftCap: "覆盖层按列表顺序、通过 JSON5 的 + 运算符在基座定义之后应用。",
     rightFile: "lwdt_generated.h — 构建生成的头文件",
     rightCap: "橙色高亮表示本次改动影响到的宏；驱动直接通过宏读取属性。",
     resolveTitle: "板型目录解析顺序 —— 命中首个同时包含 board.cmake 与 board.lwdt 的目录",
     hit: "← 命中：内置 BSP",
     cBase: "内置板定义（基座）",
     cBoardOv: "板级覆盖层，先于工程覆盖层应用",
-    cProjOv: "工程级覆盖层，最后应用，Jsonnet + 合并",
+    cProjOv: "工程级覆盖层，最后应用，JSON5 + 合并",
     cOff: "未启用（文件不存在）",
     cGen: "构建期生成 —— 请勿手动修改。数据来源：board.lwdt",
     cOverlays: "个 overlay",
@@ -424,7 +424,7 @@ const en: Dict = {
       {
         tag: "BUILD-TIME GENERATION",
         title: "Build-Time Compilation · Zero Overhead",
-        desc: "Python & Jsonnet compile board.lwdt into C macros during CMake configuration. No runtime JSON parser or dynamic memory allocation.",
+        desc: "Python & JSON5 compile board.lwdt into C macros during CMake configuration. No runtime JSON parser or dynamic memory allocation.",
         linkId: "devicetree",
       },
       {
@@ -436,7 +436,7 @@ const en: Dict = {
       {
         tag: "OVERLAY HIERARCHY",
         title: "Hierarchical Board & Overlay Resolution",
-        desc: "Project boards/ override built-in BSPs. Custom overlays merge via Jsonnet '+' semantics at configure time.",
+        desc: "Project boards/ override built-in BSPs. Custom overlays merge via JSON5 '+' semantics at configure time.",
         linkId: "boards",
       },
       {
@@ -492,7 +492,7 @@ static const char* board_name(void) {
     docsCards: [
       { id: "overview", title: "Overview & Background", desc: "Project goals, terminology glossary, and core workflow." },
       { id: "quickstart", title: "Quick Start", desc: "Environment setup, sample build, and adopting into your app." },
-      { id: "devicetree", title: "Device Tree Specification", desc: "Jsonnet syntax, node declarations, and property types." },
+      { id: "devicetree", title: "Device Tree Specification", desc: "JSON5 syntax, node declarations, and property types." },
       { id: "boards", title: "Board Resolution & Overlays", desc: "Directory naming rules, resolution precedence, and CMake flags." },
       { id: "drvfx", title: "drvfx Driver Model", desc: "Static device definition macros, init levels, and dependency rules." },
       { id: "api-macros", title: "API Reference", desc: "Complete compile-time macro signatures and runtime driver APIs." },
@@ -511,7 +511,7 @@ static const char* board_name(void) {
       {
         title: "Device Tree & Boards",
         items: [
-          { id: "devicetree", label: "Jsonnet Device Tree Format" },
+          { id: "devicetree", label: "JSON5 Device Tree Format" },
           { id: "boards", label: "Board Resolution & Overlays" },
         ],
       },
@@ -545,15 +545,15 @@ static const char* board_name(void) {
     step2: "② Stack Overlays (Simulate project or custom revision)",
     ovBoard: "Board .lwdt.overlay",
     ovProj: "Project .lwdt.overlay",
-    leftFile: "board.lwdt — Jsonnet Source",
-    leftCap: "Overlays are applied in list order after base definitions using Jsonnet '+' operator.",
+    leftFile: "board.lwdt — JSON5 Source",
+    leftCap: "Overlays are applied in list order after base definitions using JSON5 '+' operator.",
     rightFile: "lwdt_generated.h — Generated Header",
     rightCap: "Orange highlights macros updated by overlay; drivers query properties through macros.",
     resolveTitle: "Board Resolution Precedence — First directory containing both board.cmake and board.lwdt wins",
     hit: "← HIT: built-in BSP",
     cBase: "built-in board definition (base)",
     cBoardOv: "board overlay, applied before project overlay",
-    cProjOv: "project overlay, applied last via Jsonnet '+' merge",
+    cProjOv: "project overlay, applied last via JSON5 '+' merge",
     cOff: "disabled (file not found)",
     cGen: "Generated at build time — do not edit. Source: board.lwdt",
     cOverlays: "overlay(s)",

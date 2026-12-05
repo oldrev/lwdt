@@ -19,6 +19,8 @@
 #include "lwdt/lwdt.h"
 #include "lwdt_generated.h"
 
+#ifdef LWDT_INST_FOREACH_STATUS_OKAY_nxp_pcf8563
+
 #define TAG "pcf8563"
 
 #define DEC2BCD(dec) ((((dec) / 10) * 16) + ((dec) % 10))
@@ -99,17 +101,12 @@ static int pcf8563_init(const struct drvfx_device* dev)
         .disable_ack_check = false,
     };
 
-    ESP_LOGI(TAG, "Attaching PCF8563 bus=%s addr=0x%02x", config->bus_name, config->addr);
-
     int ret = drvfx_i2c_attach_device(rt->bus, &bus_device_config, &rt->bus_device);
     if (ret != 0) {
         ESP_LOGE(TAG, "Attach failed addr=0x%02x err=%s", config->addr, esp_err_to_name((esp_err_t)ret));
         xSemaphoreGive(rt->lock);
         return ret;
     }
-
-    ESP_LOGI(TAG, "PCF8563 Attached bus=%s addr=0x%02x", config->bus_name, config->addr);
-    ESP_LOGI(TAG, "PCF8563 attach complete; probe deferred until first transaction");
 
     xSemaphoreGive(rt->lock);
     return 0;
@@ -292,6 +289,5 @@ static const struct rtc_driver_api _pcf8563_api = {
                                           DRVFX_INIT_POST_KERNEL_DEVICE_PRIORITY, &_pcf8563_api,                       \
                                           _pcf8563_##inst##_required_devices, 1);
 
-#ifdef LWDT_INST_FOREACH_STATUS_OKAY_nxp_pcf8563
 LWDT_INST_FOREACH_STATUS_OKAY(nxp_pcf8563, PCF8563_DEFINE)
 #endif

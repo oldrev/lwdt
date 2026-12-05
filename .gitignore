@@ -15,7 +15,9 @@ __pycache__/
 *.pyc
 
 # Editor/IDE
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 *.swp
 
 

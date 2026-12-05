@@ -11,7 +11,7 @@ LWDT 的灵感来自 Zephyr RTOS，尤其是它解耦的驱动模型、基于设
 
 LWDT 要解决的痛点，是传统 ESP-IDF 项目在维护多个硬件变体或复用自定义驱动时，很容易滑向 `#ifdef` 分支、硬编码 GPIO 表、重复驱动胶水代码，以及把板级硬件信息散落在 `sdkconfig`、CMake 和应用代码里。
 
-LWDT 的方案是一条轻量级 Python/Jsonnet 流水线：把 `board.lwdt` 转成类似 Zephyr 的 C 访问宏，同时提供一个小型 `drvfx` 运行时，在原生 ESP-IDF CMake 内实现按优先级排序的初始化入口和静态设备对象。最终目标是在不放弃 ESP-IDF 的前提下，获得可按板子选择、可复用、无运行时解析开销的硬件抽象。
+LWDT 的方案是一条轻量级 Python/JSON5 流水线：把 `board.lwdt` 转成类似 Zephyr 的 C 访问宏，同时提供一个小型 `drvfx` 运行时，在原生 ESP-IDF CMake 内实现按优先级排序的初始化入口和静态设备对象。最终目标是在不放弃 ESP-IDF 的前提下，获得可按板子选择、可复用、无运行时解析开销的硬件抽象。
 
 如果这个项目节省了你的时间，欢迎请我喝杯咖啡。你的支持会帮助项目持续维护，谢谢！
 
@@ -23,7 +23,7 @@ LWDT 的方案是一条轻量级 Python/Jsonnet 流水线：把 `board.lwdt` 转
 
 板子 ID 固定写成 `vendor/model` 形式。每个板子目录使用固定文件名：
 
-- `board.lwdt`：Jsonnet 设备树描述
+- `board.lwdt`：JSON5 设备树描述
 - `board.cmake`：板级元数据，包括 `LWDT_BOARD_IDF_TARGET`
 - `.lwdt.overlay` 或 `board.lwdt.overlay`：可选的项目覆盖文件
 
@@ -35,7 +35,7 @@ LWDT 当前提供：
 - 从板级元数据自动设置 ESP-IDF `IDF_TARGET`
 - 在 LWDT 组件内提供内置 BSP 风格的板子定义
 - 用户项目可通过本地 `boards/` 覆盖内置板子或添加新板子
-- 支持 Jsonnet overlay，在基础板子描述之后叠加覆盖
+- 支持 JSON5 overlay，在基础板子描述之后叠加覆盖
 - 生成供 C 代码使用的设备树访问宏
 - 提供 `drvfx` 驱动框架和初始化模型
 
@@ -43,7 +43,7 @@ LWDT 当前提供：
 
 - `components/lwdt/`：可复用 ESP-IDF 组件，包含生成器、运行时框架、通用设备树片段和内置板子
 - `components/lwdt/boards/<vendor>/<model>/`：内置板子 BSP 定义
-- `components/lwdt/dt/`：共享 Jsonnet SoC 与设备树片段
+- `components/lwdt/dt/`：共享 JSON5 SoC 与设备树片段
 - `example/`：ESP-IDF blink 示例
 - `example/boards/<vendor>/<model>/`：项目本地板子定义或 overlay
 - `.github/workflows/`：使用 ESP-IDF Docker 镜像的 CI 构建
@@ -75,7 +75,7 @@ boards/<vendor>/<model>/.lwdt.overlay
 .lwdt.overlay
 ```
 
-显式 overlay 可通过 `-DLWDT_OVERLAYS=<path1>;<path2>` 或环境变量 `LWDT_OVERLAYS` 传入。overlay 会按列表顺序在 `board.lwdt` 之后用 Jsonnet `+` 语义叠加。
+显式 overlay 可通过 `-DLWDT_OVERLAYS=<path1>;<path2>` 或环境变量 `LWDT_OVERLAYS` 传入。overlay 会按列表顺序在 `board.lwdt` 之后合并。对象递归合并，数组和标量整值替换。
 
 在 Windows 上，`LWDT_BOARD_ROOTS` 和 `LWDT_OVERLAYS` 使用分号分隔。不要用冒号，因为盘符本身包含冒号。
 
@@ -143,6 +143,34 @@ void drvfx_app_main(void)
 idf.py build -DLWDT_BOARD_ID=<vendor>/<model>
 ```
 
+在构建所用的 Python 环境里运行 `python -m pip install json5`。用顶层 `include: ["soc/esp32/esp32c3.lwdt"]` 加载共享片段。路径先相对于声明它的文件查找，再查 `--basedir`。构建先按顺序合并 include，再合并本地字段和 overlay。对象递归合并，数组和标量整值替换。
+
+## 节点引用与命名参数
+
+在 `$ref` 对象里，`"soc.clock0"` 从树根解析到 `/soc/clock0`。也可以用标签或斜杠开头的绝对路径引用节点。
+
+```json5
+{
+    soc: {
+        clock0: {
+            ref_arg_names: ["channel", "flags"],
+        },
+    },
+    sensor: {
+        label: "sensor",
+        clocks: [{ $ref: "soc.clock0", args: [3, 0x10] }],
+    },
+}
+```
+
+可选的 `args` 按顺序填写 32 位无符号整数。目标节点可用 `ref_arg_names` 声明参数名和个数，也可以只用 `ref_arg_count` 声明个数。两者同时存在时，个数必须一致。参数名必须是互不重复的 C 标识符。`LEN`、`EXISTS` 和 `IDX_` 前缀为保留名称。
+
+此例会生成 `LWDT_NODELABEL_sensor_P_clocks_IDX_0_ARGS_channel` 和 `LWDT_NODELABEL_sensor_P_clocks_IDX_0_ARGS_flags`。对应的 `_ARGS_IDX_0` 和 `_ARGS_IDX_1` 宏仍可使用。
+
+生成头文件和执行 `--check` 都会在合并 include 和 overlay 后校验显式引用。目标不存在、参数值无效或个数不符时会报错。省略 `args` 视为零个参数。
+
+生成器为数组属性提供 `_FOREACH(fn)` 宏，依次将每个元素传给 `fn`。用 `--quiet`（或 `-q`）可隐藏成功提示，错误仍输出到标准错误。
+
 ## 访问设备树数据
 
 在组件代码中同时包含 helper 宏和生成头文件：
@@ -156,7 +184,7 @@ idf.py build -DLWDT_BOARD_ID=<vendor>/<model>
 
 例如板子片段：
 
-```jsonnet
+```json5
 {
   board: {
     label: "board",
@@ -273,6 +301,8 @@ LWDT 当前包含以下 `drvfx` 驱动：
 | RTC | ESP-IDF software RTC | `rtc_*` API，设备 `idf` | `POST_KERNEL / 50` | legacy 单实例驱动，使用 ESP-IDF 系统时间作为类 RTC 设备。 |
 | RTC | DS1302 | `rtc_*` API，设备 `rtc_dev` | `POST_KERNEL / 50` | legacy 单实例 GPIO bit-bang DS1302 支持。 |
 | RTC | PCF8563 | `rtc_*` API，DT label，例如 `rtc0` | `POST_KERNEL / 50` | 通过 `compatible: "nxp,pcf8563"` 做 DT 多实例；依赖引用的 I2C bus。 |
+| 显示 | SSD1306 OLED | `display_*` | `APPLICATION / 90` | 用 `CONFIG_DRVFX_DISPLAY_SSD1306=y` 启用，并开启 ESP-IDF I²C 驱动。节点提供 `bus` 引用、`reg` 地址、`width` 和 `height`。 |
+| LED 灯带 | WS2812 (ESP-IDF SPI、RMT 或 GPIO 时序) | `led_strip_*` | `POST_KERNEL / 50` | 节点提供 `gpio`、`chain_length`、`color_order` 和 `reset_us`。SPI 后端还需要 `spi_host` 和 `spi_hz`。 |
 
 公共驱动头文件位于 `components/lwdt/include/drvfx/drivers/`。
 驱动源码位于 `components/lwdt/drivers/`。
@@ -290,9 +320,9 @@ LWDT 当前包含以下 `drvfx` 驱动：
 
 板级数据示例：
 
-```jsonnet
-soc+: {
-  i2c0+: {
+```json5
+soc: {
+  i2c0: {
     status: "okay",
     sda_gpio: 4,
     scl_gpio: 5,

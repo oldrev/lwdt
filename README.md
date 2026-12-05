@@ -18,7 +18,7 @@ The pain LWDT addresses is the way traditional ESP-IDF projects tend to drift in
 `#ifdef` branches, hardcoded GPIO tables, and duplicated driver glue when supporting
 multiple hardware variants or reusing custom drivers across boards.
 
-The solution is a lightweight Python/Jsonnet pipeline that turns `board.lwdt` into
+The solution is a lightweight Python/JSON5 pipeline that turns `board.lwdt` into
 Zephyr-like generated C access macros, plus a small `drvfx` runtime that provides
 priority-sorted initialization entries and static device objects fully inside native
 ESP-IDF CMake. The result is board-selectable, reusable hardware abstraction with
@@ -35,7 +35,7 @@ If this project saved you time, please consider buying me a coffee. Your support
 A board ID is always written as `vendor/model`. Each board directory uses fixed
 file names:
 
-- `board.lwdt`: Jsonnet device-tree description
+- `board.lwdt`: JSON5 device-tree description
 - `board.cmake`: board metadata, including `LWDT_BOARD_IDF_TARGET`
 - `.lwdt.overlay` or `board.lwdt.overlay`: optional project overlay
 
@@ -47,7 +47,7 @@ LWDT currently provides:
 - automatic ESP-IDF target selection from board metadata
 - built-in BSP-style board definitions under the LWDT component
 - project-local board definitions that override built-in boards
-- Jsonnet overlays applied after the selected base board
+- JSON5 overlays applied after the selected base board
 - generated C headers consumed by the LWDT driver framework
 
 ## Repository Layout
@@ -55,7 +55,7 @@ LWDT currently provides:
 - `components/lwdt/`: reusable ESP-IDF component, generator, runtime framework,
   common device-tree includes, and built-in boards
 - `components/lwdt/boards/<vendor>/<model>/`: built-in board BSP definitions
-- `components/lwdt/dt/`: shared Jsonnet SoC and device-tree fragments
+- `components/lwdt/dt/`: shared JSON5 SoC and device-tree fragments
 - `example/`: ESP-IDF blink example
 - `example/boards/<vendor>/<model>/`: project-local board definitions or overlays
 - `.github/workflows/`: CI build coverage using the ESP-IDF Docker image
@@ -90,7 +90,7 @@ Application-wide overlay is also supported:
 
 Explicit overlay files can be passed with `-DLWDT_OVERLAYS=<path1>;<path2>` or the
 `LWDT_OVERLAYS` environment variable. Overlays are applied after `board.lwdt`, in
-list order, using Jsonnet `+` semantics.
+list order, with recursive object merging and replacement of other values.
 
 On Windows, use semicolon-separated lists for `LWDT_BOARD_ROOTS` and `LWDT_OVERLAYS`.
 Do not use `:` because drive letters already contain colons.
@@ -165,6 +165,34 @@ Then build with:
 idf.py build -DLWDT_BOARD_ID=<vendor>/<model>
 ```
 
+Install the JSON5 parser into the build Python environment with `python -m pip install json5`. Use a top-level `include: ["soc/esp32/esp32c3.lwdt"]` to load shared fragments. The generator searches relative to the file containing the include, then under `--basedir`. Includes are merged in order, followed by local fields and overlays. Objects merge recursively. Arrays and scalars are replaced.
+
+## Node References and Named Arguments
+
+In a `$ref` object, `"soc.clock0"` resolves from the tree root to `/soc/clock0`. References can also use labels or absolute slash paths.
+
+```json5
+{
+    soc: {
+        clock0: {
+            ref_arg_names: ["channel", "flags"],
+        },
+    },
+    sensor: {
+        label: "sensor",
+        clocks: [{ $ref: "soc.clock0", args: [3, 0x10] }],
+    },
+}
+```
+
+Arguments are optional unsigned 32-bit integers in positional order. The target can declare `ref_arg_names` to name the arguments and set their count. A target can also specify only `ref_arg_count`. If both are present, their counts must match. Names must be unique C identifiers. The names `LEN` and `EXISTS` and the prefix `IDX_` are reserved.
+
+For this example, the generated header includes `LWDT_NODELABEL_sensor_P_clocks_IDX_0_ARGS_channel` and `LWDT_NODELABEL_sensor_P_clocks_IDX_0_ARGS_flags`. The corresponding `_ARGS_IDX_0` and `_ARGS_IDX_1` macros remain available.
+
+Header generation and `--check` both validate explicit references after includes and overlays are merged. Missing targets and invalid argument values or counts fail the command. Omitting `args` supplies zero arguments.
+
+For array properties, the generator emits a `_FOREACH(fn)` macro that calls `fn` with each element in order. Pass `--quiet` (or `-q`) to suppress success messages. Errors still go to stderr.
+
 ## Accessing Device Tree Data
 
 Include both the helper macros and the generated header from your component code:
@@ -179,7 +207,7 @@ macros directly, but the helper macros are the preferred API.
 
 For a board fragment like this:
 
-```jsonnet
+```json5
 {
   board: {
     label: "board",
@@ -300,6 +328,8 @@ LWDT currently includes the following `drvfx` drivers:
 | RTC | ESP-IDF software RTC | `rtc_*` API, device `idf` | `POST_KERNEL / 50` | Legacy single-instance driver using ESP-IDF system time as an RTC-like device. |
 | RTC | DS1302 | `rtc_*` API, device `rtc_dev` | `POST_KERNEL / 50` | Legacy single-instance GPIO bit-banged DS1302 support. |
 | RTC | PCF8563 | `rtc_*` API, DT labels such as `rtc0` | `POST_KERNEL / 50` | DT-driven multi-instance via `compatible: "nxp,pcf8563"`; depends on the referenced I2C bus. |
+| Display | SSD1306 OLED | `display_*` | `APPLICATION / 90` | Enable `CONFIG_DRVFX_DISPLAY_SSD1306=y` and the ESP-IDF I²C driver. The node supplies a `bus` reference, `reg` address, `width`, and `height`. |
+| LED strip | WS2812 (ESP-IDF SPI, RMT, or GPIO timing) | `led_strip_*` | `POST_KERNEL / 50` | The node supplies `gpio`, `chain_length`, `color_order`, and `reset_us`. The SPI backend also requires `spi_host` and `spi_hz`. |
 
 The public driver headers live under `components/lwdt/include/drvfx/drivers/`.
 Driver source lives under `components/lwdt/drivers/`.
@@ -322,9 +352,9 @@ A typical driver has four pieces:
 
 Example board data:
 
-```jsonnet
-soc+: {
-  i2c0+: {
+```json5
+soc: {
+  i2c0: {
     status: "okay",
     sda_gpio: 4,
     scl_gpio: 5,

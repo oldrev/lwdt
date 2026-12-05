@@ -40,7 +40,7 @@ def test_project_board_overlay_can_override_builtin_board() -> None:
     overlay = PROJECT_BOARD_ROOT / "nologo" / "esp32-c3-supermini" / ".lwdt.overlay"
 
     assert overlay.is_file()
-    assert "board+:" in overlay.read_text(encoding="utf-8")
+    assert "board:" in overlay.read_text(encoding="utf-8")
 
 
 def test_example_uses_reusable_board_resolver() -> None:

@@ -4,15 +4,12 @@ import json
 import os
 import re
 import sys
-try:
-    import _jsonnet
-except ImportError:  # pragma: no cover - exercised when dependency is absent
-    _jsonnet = None
+from lwdt_json5 import parse_lwdt
 
 COPYRIGHT = "Copyright (c) 2026 XXX"
 
 def to_c_ident(s):
-    """Convert a Jsonnet path to a C macro identifier."""
+    """Convert a device-tree path to a C macro identifier."""
     return re.sub(r'[./@,\-]', '_', s).strip('_')
 
 def safe_int(val):
@@ -31,7 +28,7 @@ def safe_int(val):
 
 def _is_phandle_spec(obj):
     """Detect dict forms like { node: "gpio0", pin: 15, flags: 1 }."""
-    return isinstance(obj, dict) and ('node' in obj or 'phandle' in obj)
+    return isinstance(obj, dict) and any(key in obj for key in ('$ref', 'node', 'phandle'))
 
 
 def _is_explicit_ref_string(val):
@@ -55,7 +52,7 @@ def _is_child_node_dict(key, obj, parent_path=""):
     if parent_path == "" and key != "chosen":
         return True
 
-    node_keys = {'compatible', 'status', 'reg', 'label'}
+    node_keys = {'compatible', 'status', 'reg', 'label', 'ref_arg_count', 'ref_arg_names'}
     if any(key in obj for key in node_keys):
         return True
 
@@ -74,68 +71,6 @@ def _format_value(val):
         return f'"{val}"'
     # fallback for other scalars
     return f'"{val}"'
-
-
-def _jsonnet_import_callback(include_base_dir: str | None = None):
-    """Resolve Jsonnet imports relative to the importer, then --basedir."""
-
-    def callback(base: str, rel: str):
-        candidates = []
-        if os.path.isabs(rel):
-            candidates.append(os.path.normpath(rel))
-        if base:
-            base_dir = base if os.path.isdir(base) else os.path.dirname(base)
-            candidates.append(os.path.normpath(os.path.join(base_dir, rel)))
-        if include_base_dir:
-            candidates.append(os.path.normpath(os.path.join(include_base_dir, rel)))
-
-        for path in candidates:
-            if os.path.exists(path):
-                with open(path, 'rb') as f:
-                    return path, f.read()
-
-        searched = ', '.join(candidates) if candidates else rel
-        raise RuntimeError(f"could not import '{rel}' (searched: {searched})")
-
-    return callback
-
-
-def _jsonnet_import_expr(file_path: str) -> str:
-    """Return a Jsonnet import expression for a host path."""
-    normalized = os.path.abspath(file_path).replace(os.sep, "/")
-    return f"(import {json.dumps(normalized)})"
-
-
-def parse_lwdt_jsonnet(
-    file_path: str,
-    include_base_dir: str | None = None,
-    overlays: list[str] | None = None,
-):
-    """Evaluate a Jsonnet-backed .lwdt file and return plain Python data."""
-    if _jsonnet is None:
-        raise RuntimeError(
-            "Jsonnet support requires the Python jsonnet package. "
-            "Install it with: python -m pip install jsonnet"
-        )
-
-    import_callback = _jsonnet_import_callback(include_base_dir)
-    overlays = overlays or []
-    if overlays:
-        snippet = " + ".join(
-            [_jsonnet_import_expr(file_path)]
-            + [_jsonnet_import_expr(overlay) for overlay in overlays]
-        )
-        json_text = _jsonnet.evaluate_snippet(
-            "lwdt-composed.jsonnet",
-            snippet,
-            import_callback=import_callback,
-        )
-    else:
-        json_text = _jsonnet.evaluate_file(
-            file_path,
-            import_callback=import_callback,
-        )
-    return json.loads(json_text)
 
 
 class Lwdt:
@@ -192,7 +127,7 @@ class Lwdt:
                 new_raw = f"{raw_path}/{k}" if raw_path != "/" else f"/{k}"
                 self._build_indexes(v, new_path, new_raw)
 
-    def _resolve_node(self, ref: str, current_raw: str = '/'):
+    def _resolve_node(self, ref: str, current_raw: str = '/', *, dotted_path=False):
         """Resolve a phandle reference using path scoping rules."""
         if not isinstance(ref, str):
             return None
@@ -201,6 +136,12 @@ class Lwdt:
         r = ref[1:] if ref.startswith('#') else ref
         if r.startswith('/'):
             return self.registry.get(self._normalize_raw_path(r))
+
+        if dotted_path and '/' not in r and '.' in r:
+            parts = r.split('.')
+            if all(parts):
+                return self.registry.get('/' + '/'.join(parts))
+            return None
 
         # Relative path support (e.g. "soc/gpio0" or "../gpio0")
         if '/' in r:
@@ -235,7 +176,7 @@ class Lwdt:
         json_text = json.dumps(d, sort_keys=True, separators=(',', ':'))
         return json.dumps(json_text)
 
-
+
     def _node_data_by_id(self, node_id: str):
         for info in self.registry.values():
             if info["node_id"] == node_id:
@@ -259,18 +200,53 @@ class Lwdt:
         self.errors = []
         self.warnings = []
 
+        for path, node in self.registry.items():
+            data = node['data']
+            if 'ref_arg_names' not in data:
+                continue
+            names = data['ref_arg_names']
+            if not isinstance(names, list) or any(
+                not isinstance(name, str)
+                or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name)
+                or name in {'LEN', 'EXISTS'}
+                or name.startswith('IDX_')
+                for name in names
+            ):
+                raise ValueError(f"{path}: ref_arg_names must be an array of non-reserved C identifiers")
+            if len(set(names)) != len(names):
+                raise ValueError(f"{path}: ref_arg_names must be unique")
+            count = data.get('ref_arg_count', len(names))
+            if type(count) is not int or count != len(names):
+                raise ValueError(f"{path}: ref_arg_count must match the length of ref_arg_names")
+
         def emit_alias(name):
             lines.append(f"#define {name[:-8]}_PH {name}") if name.endswith('_PHANDLE') else None
 
-        def emit_reference_macros(node_id, macro_base, ref, raw_path, label_norm=None, explicit=False):
+        def emit_reference_macros(
+            node_id, macro_base, ref, raw_path, label_norm=None, explicit=False,
+            dotted_path=False, args=None,
+        ):
             """Emit macros for a node reference while preserving the original scalar value."""
-            target = self._resolve_node(ref, current_raw=raw_path)
+            target = self._resolve_node(ref, current_raw=raw_path, dotted_path=dotted_path)
             if not target:
-                if strict and explicit:
+                if dotted_path or args is not None or (strict and explicit):
                     self.errors.append(
                         f"Unresolved node reference '{ref}' at {raw_path} ({macro_base})"
                     )
                 return False
+
+            if dotted_path or args is not None:
+                names = target['data'].get('ref_arg_names')
+                expected = target['data'].get('ref_arg_count', len(names) if names is not None else None)
+                actual = len(args) if args is not None else 0
+                if ('ref_arg_count' in target['data'] or names is not None) and (
+                    type(expected) is not int or expected < 0 or actual != expected
+                ):
+                    self.errors.append(
+                        f"Reference '{ref}' at {raw_path} ({macro_base}) has {actual} args; "
+                        f"target requires {expected!r} args as a nonnegative integer"
+                    )
+                    return False
 
             lines.append(f"#define {macro_base}_NODE {target['node_id']}")
             lines.append(f"#define {macro_base}_PHANDLE {target['node_id']}")
@@ -289,6 +265,16 @@ class Lwdt:
                 suffix = f"{macro_base}_PHANDLE"[len(node_id):]
                 lines.append(f"#define {inst_macro}{suffix} {macro_base}_PHANDLE")
                 lines.append(f"#define {inst_macro}{suffix[:-8]}_PH {macro_base}_PHANDLE")
+
+            if args is not None:
+                for i, name in enumerate(target['data'].get('ref_arg_names', [])):
+                    macro = f"{macro_base}_ARGS_{name}"
+                    lines.append(f"#define {macro} {macro_base}_ARGS_IDX_{i}")
+                    suffix = macro[len(node_id):]
+                    if label_norm:
+                        lines.append(f"#define LWDT_NODELABEL_{label_norm}{suffix} {macro}")
+                    if inst_macro:
+                        lines.append(f"#define {inst_macro}{suffix} {macro}")
 
             if 'reg' in target['data'] and len(target['data']['reg']) > 0:
                 addr = safe_int(target['data']['reg'][0])
@@ -325,10 +311,30 @@ class Lwdt:
                     emit_value(node_id, f"{macro_base}_IDX_{i}", item, raw_path, label_norm)
                 lines.append(f"#define {macro_base}_LEN {len(value)}")
                 emit_alias(f"{macro_base}_LEN")
+                entries = " ".join(f"fn({macro_base}_IDX_{i})" for i in range(len(value)))
+                lines.append(f"#define {macro_base}_FOREACH(fn) {entries}".rstrip())
+                emit_alias(f"{macro_base}_FOREACH")
                 return True
 
             if _is_phandle_spec(value):
-                ph = value.get('node') or value.get('phandle')
+                explicit_ref = '$ref' in value
+                ph = value['$ref'] if explicit_ref else value.get('node') or value.get('phandle')
+                args = value.get('args')
+                if 'args' in value and (
+                    not isinstance(args, list)
+                    or any(type(arg) is not int or not 0 <= arg <= 0xFFFFFFFF for arg in args)
+                ):
+                    self.errors.append(
+                        f"Reference args at {raw_path} ({macro_base}) must be an array of uint32 integers"
+                    )
+                    return False
+                if (explicit_ref or args is not None) and (
+                    not isinstance(ph, str) or not ph.strip()
+                ):
+                    self.errors.append(
+                        f"Reference target at {raw_path} ({macro_base}) must be a nonempty string"
+                    )
+                    return False
                 if isinstance(ph, str):
                     emit_reference_macros(
                         node_id,
@@ -337,7 +343,13 @@ class Lwdt:
                         raw_path,
                         label_norm=label_norm,
                         explicit=True,
+                        dotted_path=explicit_ref,
+                        args=args,
                     )
+
+                if explicit_ref or args is not None:
+                    emit_value(node_id, f"{macro_base}_ARGS", args if args is not None else [],
+                               raw_path, label_norm)
 
                 pin = safe_int(value.get('pin', None))
                 if pin is not None:
@@ -467,17 +479,17 @@ class Lwdt:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate a C header from a lightweight Jsonnet-based device tree.",
+        description="Generate a C header from a lightweight JSON5-based device tree.",
         epilog=f"{COPYRIGHT}",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("input", help="Jsonnet file (.lwdt or .jsonnet)")
+    parser.add_argument("input", help="JSON5 device-tree file (.lwdt)")
     parser.add_argument("-o", "--output", default="lwdt_generated.h", help="Output header file")
     parser.add_argument("--prefix", default="LWDT", help="Macro prefix to use for generated symbols")
     parser.add_argument(
         "--basedir",
         default=None,
-        help="Additional base directory for Jsonnet import resolution",
+        help="Additional base directory for JSON5 import resolution",
     )
     parser.add_argument(
         "--overlay",
@@ -487,11 +499,12 @@ def main():
     )
     parser.add_argument("--check", action="store_true", help="Only validate the device tree, do not write output")
     parser.add_argument("--strict", action="store_true", help="Treat unresolved references as errors and exit non-zero")
+    parser.add_argument("-q", "--quiet", action="store_true", help="Suppress success messages")
     parser.add_argument("-v", "--version", action="version", version=f"lwdt2h 1.0 ({COPYRIGHT})")
     args = parser.parse_args()
 
     if not os.path.exists(args.input):
-        print(f"Error: File {args.input} not found.")
+        print(f"Error: File {args.input} not found.", file=sys.stderr)
         sys.exit(1)
 
     input_file = os.path.abspath(args.input)
@@ -503,7 +516,7 @@ def main():
             sys.exit(1)
 
     try:
-        conf = parse_lwdt_jsonnet(
+        conf = parse_lwdt(
             input_file,
             include_base_dir=base_dir if args.basedir else None,
             overlays=overlays,
@@ -511,7 +524,7 @@ def main():
     except (OSError, ValueError, RuntimeError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
-    
+
     # Run engine
     engine = Lwdt(conf, prefix=args.prefix)
     try:
@@ -526,7 +539,8 @@ def main():
         sys.exit(1)
 
     if args.check:
-        print("Device tree validation passed.")
+        if not args.quiet:
+            print("Device tree validation passed.", file=sys.stderr)
         sys.exit(0)
 
     # Write output (UTC timestamp)
@@ -539,7 +553,8 @@ def main():
         f.write(f"#pragma once\n")
         f.write("\n".join(macros))
 
-    print(f"Successfully generated {args.output}")
+    if not args.quiet:
+        print(f"Successfully generated {args.output}", file=sys.stderr)
 
 if __name__ == "__main__":
     main()

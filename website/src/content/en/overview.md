@@ -13,8 +13,8 @@ LWDT (Lightweight Device Tree) is a build-time device-tree compiler and compact 
 
 | Component | Responsibility |
 | --- | --- |
-| `board.lwdt` | Jsonnet description of board nodes and properties. |
-| LWDT generator | Converts Jsonnet into C macros during the build. |
+| `board.lwdt` | JSON5 description of board nodes and properties. |
+| LWDT generator | Converts JSON5 into C macros during the build. |
 | `lwdt_generated.h` | Exposes node, property, label, and compatible-instance macros. |
 | `drvfx` | Provides static devices, init levels, priorities, and device lookup APIs. |
 
@@ -22,7 +22,7 @@ LWDT (Lightweight Device Tree) is a build-time device-tree compiler and compact 
 
 LWDT is included as a standard ESP-IDF component. `IDF_TARGET` is selected from the board's `board.cmake`; FreeRTOS, network stacks, component management, and flashing tooling retain their normal ESP-IDF behavior.
 
-Device-tree sources are consumed during configuration. Firmware images contain only generated constants and static device objects: no Jsonnet parser and no runtime dynamic allocation are required.
+Device-tree sources are consumed during configuration. Firmware images contain only generated constants and static device objects: no JSON5 parser and no runtime dynamic allocation are required.
 
 ## Key Terms
 
@@ -36,7 +36,7 @@ The `compatible` property associates a node with a driver. `"esp32,i2c"` is matc
 
 ### Overlay
 
-Overlays merge after the base `board.lwdt` using Jsonnet `+` semantics. They are useful for board revisions, project-specific GPIO changes, or additional external devices.
+Overlays merge after the base `board.lwdt` with recursive object merging and replacement of other values. They are useful for board revisions, project-specific GPIO changes, or additional external devices.
 
 ### drvfx init levels
 

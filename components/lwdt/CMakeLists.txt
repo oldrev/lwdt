@@ -85,10 +85,16 @@ file(GLOB_RECURSE LWDT_SRCS
     "kernel/*.c"
 )
 
+foreach(driver IN ITEMS i2c spi rtc display led_strip)
+    include("${LWDT_ROOT}/drivers/${driver}/drivers.cmake")
+endforeach()
+get_property(lwdt_driver_sources GLOBAL PROPERTY DRVFX_DRIVERS_SOURCES)
+
 idf_component_register(
-    SRCS ${LWDT_SRCS}
+    SRCS ${LWDT_SRCS} ${lwdt_driver_sources}
     INCLUDE_DIRS "include" "${CMAKE_CURRENT_BINARY_DIR}"
     REQUIRES driver esp_event esp_driver_i2c esp_driver_spi esp_timer
+    PRIV_REQUIRES esp_driver_gpio esp_driver_rmt esp_hw_support esp_pm
     LDFRAGMENTS kernel-linker.lf
     WHOLE_ARCHIVE TRUE
 )
@@ -97,7 +103,7 @@ add_custom_command(
     OUTPUT "${LWDT_GENERATED_HEADER}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND ${Python3_EXECUTABLE} "${LWDT_TOOL}" --basedir "${LWDT_BASEDIR}" ${_LWDT_OVERLAY_ARGS} -o "${LWDT_GENERATED_HEADER}" "${LWDT_BOARD_FILE}"
-    DEPENDS "${LWDT_TOOL}" "${LWDT_BOARD_FILE}" ${LWDT_BOARD_OVERLAYS}
+    DEPENDS "${LWDT_TOOL}" "${LWDT_ROOT}/lwdt_json5.py" "${LWDT_BOARD_FILE}" ${LWDT_BOARD_OVERLAYS}
     COMMENT "Generating LWDT header for board '${LWDT_BOARD_ID}'"
     VERBATIM
 )

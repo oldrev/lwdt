@@ -1,36 +1,36 @@
 {
-  model: "Borneo-Industrial-V1",
-  compatible: "bst,borneo-lyfi",
+    model: "Borneo-Industrial-V1",
+    compatible: "bst,borneo-lyfi",
 
-  soc: {
-    i2c0: {
-      label: "i2c0",
-      compatible: "esp32,i2c",
-      reg: [1061158912, 4096, 1061163008, 256],
-      interrupts: [12, 1],
-      status: "disabled",
-      port: 0,
-      sda_gpio: -1,
-      scl_gpio: -1,
-      clock_frequency: 100000,
-      pullup: true,
-    },
+    soc: {
+        i2c0: {
+            label: "i2c0",
+            compatible: "esp32,i2c",
+            reg: [0x3F400000, 0x1000, 0x3F401000, 0x100],
+            interrupts: [12, 1],
+            status: "disabled",
+            port: 0,
+            sda_gpio: -1,
+            scl_gpio: -1,
+            clock_frequency: 100000,
+            pullup: true,
+        },
 
-    spi2: {
-      label: "spi2",
-      compatible: "esp32,spi",
-      status: "disabled",
-      host: 2,
-      mosi_gpio: -1,
-      miso_gpio: -1,
-      sclk_gpio: -1,
-      max_transfer_size: 64,
-    },
+        spi2: {
+            label: "spi2",
+            compatible: "esp32,spi",
+            status: "disabled",
+            host: 2,
+            mosi_gpio: -1,
+            miso_gpio: -1,
+            sclk_gpio: -1,
+            max_transfer_size: 64,
+        },
 
-    gpio0: {
-      compatible: "esp32,gpio",
-      reg: [1061171200, 1024],
-      gpio_controller: true,
+        gpio0: {
+            compatible: "esp32,gpio",
+            reg: [0x3F403000, 0x400],
+            gpio_controller: true,
+        },
     },
-  },
 }

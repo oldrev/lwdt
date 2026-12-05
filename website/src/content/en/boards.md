@@ -29,17 +29,17 @@ Projects can override a built-in board by creating a same-ID directory locally w
 
 ## Overlay Merge Order
 
-After the selected base `board.lwdt`, these files merge in order using Jsonnet `+` semantics:
+After the selected base `board.lwdt`, these files merge in order with recursive object merging and replacement of other values:
 
 1. `boards/<vendor>/<model>/.lwdt.overlay`
 2. Project-root `.lwdt.overlay`
 3. Explicit list from `LWDT_OVERLAYS` or `-DLWDT_OVERLAYS=<path1>;<path2>`
 
-```jsonnet
+```json5
 // .lwdt.overlay
 {
-  soc+: {
-    i2c0+: {
+  soc: {
+    i2c0: {
       clock_frequency: 1000000,
     },
   },

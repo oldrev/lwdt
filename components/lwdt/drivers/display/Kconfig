@@ -1,0 +1,3 @@
+config DRVFX_DISPLAY_SSD1306
+    bool "SSD1306 I2C display"
+    depends on DRVFX_I2C_IDF

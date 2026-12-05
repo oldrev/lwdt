@@ -2,6 +2,7 @@
 
 /* Include core drvfx definitions (struct drvfx_device, kernel helpers, etc.) */
 #include <errno.h>
+#include <time.h>
 
 #ifdef __cplusplus
 extern "C" {
